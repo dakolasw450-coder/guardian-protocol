@@ -247,7 +247,7 @@ let VT=null,M=null,F=null,Q=null,TM=null,SEL=null,P=null,REC=null,lastMK="",PE=f
 /* ===== TRUSTED TIME (worldtimeapi, falls back to device clock) ===== */
 const TT={base:0,perf0:0,ok:false,fail:false,tried:false,last:-1e9,busy:false};
 let VERIF=false,LASTLK=null;
-const nowMs=()=>TT.ok?Math.round(TT.base+(performance.now()-TT.perf0)):Date["now"]();
+const nowMs=()=>TT.ok?Math.round(TT.base+(performance.now()-TT.perf0)):Date["now"]()+(S.off||0);
 async function syncTime(){
   if(TT.busy)return;TT.busy=true;
   const sources=[
@@ -274,6 +274,7 @@ async function syncTime(){
     const before=nowMs();
     TT.base=got.ms;TT.perf0=got.t1;TT.ok=true;TT.fail=false;
     const dl=nowMs()-before;
+    S.off=Math.round(nowMs()-Date["now"]());save();
     if(Math.abs(dl)>1000){const a=S.alarm;if(a.nextRing)a.nextRing+=dl;if(a.pauseAt)a.pauseAt+=dl;if(S.timer)S.timer.endAt+=dl;(S.reminders||[]).forEach(r=>{if(!r.done&&r.due>nowMs())r.due=nextDue(r.time);});save();try{rescheduleAll();}catch(e){}}
   }else{
     TT.fail=true;
@@ -718,7 +719,7 @@ function syncNativeAlarms(){
   /* daily alarm -> next 7 occurrences, only while S-rank tasks are pending */
   const a=S.alarm,want=[];
   if(a.time&&incS().length){const [h,m]=a.time.split(":").map(Number);
-    for(let n=0;n<7;n++){const d=new Date(dev);d.setDate(d.getDate()+n);d.setHours(h,m,0,0);if(+d>dev+5000)want.push({id:AID.daily(adayKey(d)),ts:+d});}}
+        for(let n=0;n<7;n++){const d=new Date(nowMs());d.setDate(d.getDate()+n);d.setHours(h,m,0,0);const ts=+d-off;if(ts>dev+5000)want.push({id:AID.daily(adayKey(d)),ts});}}
   /* protocol loop: after "إيقاف التنبيه" the siren must come back in 60 s unless a proof/timer was started */
   if(reRingDue()){const rt=a.nextRing-off;if(rt>dev+1000){alReplace(AID.rering(),rt,"المنبّه","مهام S-Rank الأساسية ما زالت معلقة!",false,"s").catch(alFail);nat.r=rt;}}
   else{if(nat.r>dev)alCancel(AID.rering()).catch(()=>{});nat.r=0;}
