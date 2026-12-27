@@ -873,6 +873,64 @@ jobs:
         F="android/app/src/main/java/com/ayoub/thesystem/AlarmReceiver.java"
         sed -i 's|if ("s".equals(kind) && AlarmCore.pendingS(c) <= 0) {|&\n            AlarmCore.notifyQuiet(c, id, "تشخيص", "وصل المنبّه لكن مهام S = 0");|' $F
         grep -n "تشخيص" $F
+    - name: Reboot lock
+      run: |
+        python3 - <<'PY'
+        J = "android/app/src/main/java/com/ayoub/thesystem/"
+        H = "android/app/src/main/assets/public/index.html"
+        def patch(path, old, new):
+            s = open(path, encoding="utf8").read()
+            assert s.count(old) == 1, "not found: " + old
+            open(path, "w", encoding="utf8").write(s.replace(old, new))
+        patch(H, 'setPending({count:incS().length})',
+                 'setPending({count:incS().length,lock:!!(S.alarm.active&&!timerRun())})')
+        patch(H, '+"|"+(reRingDue()?a.nextRing:"-");}',
+                 '+"|"+(reRingDue()?a.nextRing:"-")+"|"+a.active;}')
+        patch(H, 'if(id===AID.test()){',
+                 'if(id===NID("boot")){if(!timerRun())mutate(()=>{engageLockdown();});return;}\n  if(id===AID.test()){')
+        patch(J + "NativeAlarmPlugin.java",
+              'AlarmCore.setPendingS(getContext(), (int) call.getData().optLong("count", 0));',
+              'AlarmCore.setPendingS(getContext(), (int) call.getData().optLong("count", 0));\n'
+              'getContext().getSharedPreferences(AlarmCore.PREFS, 0).edit().putBoolean("lock", call.getData().optBoolean("lock", false)).apply();')
+        patch(J + "AlarmReceiver.java", 'if (quiet) {',
+              'if (!quiet && ("s".equals(kind) || "انتهى المؤقت".equals(title))) {\n'
+              '    c.getSharedPreferences(AlarmCore.PREFS, 0).edit().putBoolean("lock", true).apply();\n'
+              '}\n'
+              'if (quiet) {')
+        boot = '''package com.ayoub.thesystem;
+
+        import android.content.BroadcastReceiver;
+        import android.content.Context;
+        import android.content.Intent;
+        import org.json.JSONArray;
+        import org.json.JSONObject;
+
+        public class BootReceiver extends BroadcastReceiver {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                long now = System.currentTimeMillis();
+                boolean due = c.getSharedPreferences(AlarmCore.PREFS, 0).getBoolean("lock", false);
+                try {
+                    JSONArray a = AlarmCore.load(c);
+                    for (int k = 0; k < a.length(); k++) {
+                        JSONObject o = a.getJSONObject(k);
+                        boolean ours = "s".equals(o.optString("kind")) || "انتهى المؤقت".equals(o.optString("title"));
+                        if (o.getLong("at") <= now && !o.optBoolean("quiet") && ours) {
+                            due = true;
+                            AlarmCore.cancel(c, o.getInt("id"));
+                        }
+                    }
+                } catch (Exception e) { }
+                AlarmCore.rescheduleAll(c);
+                if (due && AlarmCore.pendingS(c) > 0) {
+                    AlarmCore.schedule(c, Math.abs("boot".hashCode()), now + 8000, "المنبّه", "مهام S-Rank الأساسية ما زالت معلقة!", false, "s");
+                }
+            }
+        }
+        '''
+        open(J + "BootReceiver.java", "w", encoding="utf8").write(boot)
+        print("reboot lock applied")
+        PY
     - name: Build APK
       run: |
         cd android
