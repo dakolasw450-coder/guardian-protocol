@@ -21,7 +21,7 @@ jobs:
     - name: Init Capacitor & Install Plugins
       run: |
         npm init -y
-        npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/splash-screen @capacitor/status-bar @capacitor/assets @capacitor/camera
+        npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/splash-screen@8 @capacitor/status-bar@8 @capacitor/assets @capacitor/camera@8
         mkdir www
         cp index.html www/
         npx cap init "The System" "com.ayoub.thesystem" --web-dir=www
