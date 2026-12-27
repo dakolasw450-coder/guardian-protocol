@@ -868,7 +868,11 @@ jobs:
         PY
         fi
         npx cap copy android
-
+    - name: Alarm diagnostic
+      run: |
+        F="android/app/src/main/java/com/ayoub/thesystem/AlarmReceiver.java"
+        sed -i 's|if ("s".equals(kind) && AlarmCore.pendingS(c) <= 0) {|&\n            AlarmCore.notifyQuiet(c, id, "تشخيص", "وصل المنبّه لكن مهام S = 0");|' $F
+        grep -n "تشخيص" $F
     - name: Build APK
       run: |
         cd android
